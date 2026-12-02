@@ -1,0 +1,41 @@
+name: finance-query-backend
+services:
+  postgres:
+    image: postgres:18.7
+    environment:
+      POSTGRES_DB: finance_control
+      POSTGRES_PASSWORD: ${FINANCE_ADMIN_PASSWORD:?Run ./start.sh first}
+      FINANCE_APP_PASSWORD: ${FINANCE_APP_PASSWORD:?Run ./start.sh first}
+      FINANCE_READER_PASSWORD: ${FINANCE_READER_PASSWORD:?Run ./start.sh first}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - ./db/init.sql:/docker-entrypoint-initdb.d/10-finance.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d finance_control"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  api:
+    image: finance-query-backend:0.1.0
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/finance_control?connectTimeout=5&ApplicationName=finance-api
+      SPRING_DATASOURCE_USERNAME: finance_app
+      SPRING_DATASOURCE_PASSWORD: ${FINANCE_APP_PASSWORD:?Run ./start.sh first}
+      FINANCE_IDENTITY_MODE: local-demo
+      FINANCE_ANALYST_TOKEN: ${FINANCE_ANALYST_TOKEN:?Run ./start.sh first}
+      FINANCE_REVIEWER_TOKEN: ${FINANCE_REVIEWER_TOKEN:?Run ./start.sh first}
+      FINANCE_SANDBOX_URL: jdbc:postgresql://postgres:5432/finance_mock?connectTimeout=5&socketTimeout=7&ApplicationName=finance-readonly
+      FINANCE_SANDBOX_USER: finance_reader
+      FINANCE_SANDBOX_PASSWORD: ${FINANCE_READER_PASSWORD:?Run ./start.sh first}
+      JAVA_TOOL_OPTIONS: -Xms64m -Xmx384m
+    ports:
+      - "127.0.0.1:${FINANCE_PORT:-18083}:8080"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+volumes:
+  postgres-data:
